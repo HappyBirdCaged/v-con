@@ -101,7 +101,7 @@
 </head>
 <body>
 
-<!-- Loading -->
+<!-- Loading Overlay -->
 <div id="loading-overlay">
     <div class="text-center space-y-6">
         <div class="w-16 h-16 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin mx-auto"></div>
@@ -113,7 +113,7 @@
     </div>
 </div>
 
-<!-- Start Overlay -->
+<!-- Start Screen -->
 <div id="start-overlay" class="show">
     <div class="max-w-md w-full p-8 glass-panel space-y-6 my-8">
         <h1 class="text-4xl font-extrabold bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">Crowd Arena Pro</h1>
@@ -122,19 +122,19 @@
     </div>
 </div>
 
-<!-- Hidden webcam for MediaPipe -->
+<!-- Raw Camera Input element -->
 <video id="webcam-feed" playsinline muted></video>
-<!-- Canvas for MediaPipe processing -->
+<!-- Canvas for pipeline cutout -->
 <canvas id="mask-canvas" style="display:none;"></canvas>
 <canvas id="segmentation-canvas" style="display:none;"></canvas>
 
-<!-- 3D Scene injected here -->
+<!-- Three.js Container -->
 <div id="game-container" style="width:100vw;height:100vh;position:fixed;top:0;left:0;z-index:1;"></div>
 
-<!-- Live badge -->
+<!-- Streaming Active Notification -->
 <div id="live-badge" class="live-badge" style="position:fixed;top:12px;right:16px;z-index:25;">🔴 LIVE</div>
 
-<!-- Dashboard -->
+<!-- Control HUD Panel -->
 <div id="dashboard" class="glass-panel">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 pb-2 mb-2">
         <div class="flex flex-wrap items-center gap-2">
@@ -165,7 +165,7 @@
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-3">
-        <!-- Column 1: Crowd -->
+        <!-- Column 1: Crowd Tuning -->
         <div class="space-y-2">
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Density</span><span id="density-label" class="text-blue-400">1500</span></div><input type="range" id="density-slider" min="100" max="3000" step="50" value="1500" /></div>
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Grid</span><span id="grid-label" class="text-blue-400">10%</span></div><input type="range" id="grid-slider" min="0" max="1" step="0.05" value="0.10" /></div>
@@ -173,7 +173,7 @@
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Sync</span><span id="sync-label" class="text-blue-400">0.50</span></div><input type="range" id="sync-slider" min="0" max="1" step="0.05" value="0.50" /></div>
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Reactivity</span><span id="reactivity-label" class="text-blue-400">50%</span></div><input type="range" id="reactivity-slider" min="0" max="100" step="5" value="50" /></div>
         </div>
-        <!-- Column 2: Visual -->
+        <!-- Column 2: Stage Vis -->
         <div class="space-y-2">
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Base Hue</span><span id="base-hue-label" class="text-blue-400">200°</span></div><input type="range" id="base-hue-slider" min="0" max="360" step="5" value="200" /></div>
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Hue Var</span><span id="hue-variance-label" class="text-blue-400">120°</span></div><input type="range" id="hue-variance-slider" min="0" max="360" step="5" value="120" /></div>
@@ -181,7 +181,7 @@
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Haze</span><span id="haze-label" class="text-blue-400">2.0%</span></div><input type="range" id="haze-slider" min="0" max="0.08" step="0.002" value="0.02" /></div>
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Card Opacity</span><span id="card-label" class="text-blue-400">0%</span></div><input type="range" id="card-slider" min="0" max="100" step="5" value="0" /></div>
         </div>
-        <!-- Column 3: Video / Live Stream -->
+        <!-- Column 3: Streaming Configuration & Hardware Inputs -->
         <div class="space-y-2">
             <div class="flex items-center justify-between border-b border-slate-800/60 pb-1">
                 <span class="font-bold text-cyan-400 tracking-wide text-xs">🎥 LIVE STREAM</span>
@@ -208,7 +208,7 @@
                 <div class="flex items-center gap-2"><div id="particles-toggle" class="toggle-switch active"></div><label class="text-slate-300 text-[10px] font-medium">Particles</label></div>
             </div>
         </div>
-        <!-- Column 4: Audio & Perf -->
+        <!-- Column 4: Soundscape Routing & System Performance -->
         <div class="space-y-2 border-t lg:border-t-0 lg:border-l border-slate-800/60 pt-2 lg:pt-0 lg:pl-3">
             <div class="flex items-center justify-between border-b border-slate-800/60 pb-1"><span class="font-bold text-cyan-400 text-xs">🔊 Audio</span><button id="btn-mute" class="bg-red-600/20 hover:bg-red-600/40 border border-red-500/30 text-red-300 text-[10px] px-2.5 py-1.5 rounded-lg">🔇 Mute</button></div>
             <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
@@ -226,7 +226,7 @@
     </div>
 </div>
 
-<!-- HUD Toggle -->
+<!-- Interface Visibility Toggle -->
 <button id="btn-toggle-hud" class="fixed top-4 left-4 z-20 bg-slate-950/80 backdrop-blur border border-slate-800 text-slate-200 hover:text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition-all">👁 Hide</button>
 
 <script type="importmap">
@@ -362,7 +362,7 @@ maskTex.colorSpace = THREE.SRGBColorSpace;
 maskTex.minFilter = THREE.LinearFilter;
 maskTex.magFilter = THREE.LinearFilter;
 
-// Video card geometry & material with dynamic shader keyMode
+// Video card geometry & material with active keyMode shader logic
 const videoGeo = new THREE.PlaneGeometry(3.6, 6.4);
 const videoMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -725,7 +725,7 @@ let mediapipeCamera = null;
 let streamActive = false;
 let facingMode = 'user'; // 'user' (front) or 'environment' (back)
 
-// --- Web Audio Soundscape Setup ---
+// --- Web Audio Stadium sound DSP Nodes ---
 let audioCtx = null;
 let audioSource = null;
 let delayNode = null;
@@ -736,8 +736,9 @@ let reverbWetNode = null;
 let mainVolumeGain = null;
 let distanceGainNode = null;
 let echoEnabled = true;
+let isMuted = false;
 
-// Procedural Stadium Reverb Buffer Generator
+// Procedural Stadium Reverb Impulse Buffer Generator
 function createReverbBuffer(context, duration, decay) {
     const sampleRate = context.sampleRate;
     const length = sampleRate * duration;
@@ -754,7 +755,8 @@ function createReverbBuffer(context, duration, decay) {
 }
 
 function initMediaPipe() {
-    if (selfieSegmentation) return; // Prevent multiple contexts from conflicting on WebGL
+    // Exit if selfieSegmentation is already instantiated (prevents WebGL pipeline overlap failures)
+    if (selfieSegmentation) return;
 
     selfieSegmentation = new SelfieSegmentation({
         locateFile: (file) => {
@@ -806,7 +808,7 @@ async function activateStream() {
         videoEl.srcObject = stream;
         await videoEl.play();
         
-        // Setup Live Web Audio stadium processing
+        // Setup Live Web Audio processing
         if (!audioCtx) {
             audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         }
@@ -816,7 +818,7 @@ async function activateStream() {
 
         audioSource = audioCtx.createMediaStreamSource(stream);
 
-        // Instantiate nodes
+        // Instantiate Web Audio processing nodes
         delayNode = audioCtx.createDelay(2.0);
         feedbackGainNode = audioCtx.createGain();
         convolverNode = audioCtx.createConvolver();
@@ -828,7 +830,7 @@ async function activateStream() {
         // Synthesize stadium convolver space
         convolverNode.buffer = createReverbBuffer(audioCtx, 3.8, 2.8);
 
-        // Map interface slider values to starting node parameters
+        // Fetch current slider settings
         const echoFBack = parseFloat(document.getElementById('echo-fback-slider').value);
         const echoDelay = parseFloat(document.getElementById('echo-delay-slider').value);
         const reverbMix = parseFloat(document.getElementById('reverb-slider').value);
@@ -838,11 +840,11 @@ async function activateStream() {
         feedbackGainNode.gain.value = echoEnabled ? echoFBack : 0.0;
         reverbWetNode.gain.value = reverbMix;
         reverbDryNode.gain.value = 1.0 - reverbMix;
-        mainVolumeGain.gain.value = mainVol;
+        mainVolumeGain.gain.value = isMuted ? 0.0 : mainVol;
         distanceGainNode.gain.value = 1.0;
 
         // Establish DSP Graph
-        // Feed into feedback delay path (Echo)
+        // Feedback loop (Echo)
         audioSource.connect(delayNode);
         delayNode.connect(feedbackGainNode);
         feedbackGainNode.connect(delayNode);
@@ -864,7 +866,7 @@ async function activateStream() {
         mainVolumeGain.connect(distanceGainNode);
         distanceGainNode.connect(audioCtx.destination);
         
-        // Start MediaPipe camera processor
+        // Start MediaPipe camera
         mediapipeCamera = new Camera(videoEl, {
             onFrame: async () => {
                 try {
@@ -903,7 +905,7 @@ function deactivateStream() {
         videoEl.srcObject = null;
     }
 
-    // Clean up Audio graph safely
+    // Clean up Audio graph safely to release microphone
     if (audioSource) {
         audioSource.disconnect();
         audioSource = null;
@@ -933,7 +935,7 @@ function deactivateStream() {
 }
 
 // --- UI Events ---
-document.getElementById('btn-start').addEventListener('click', async () => {
+document.getElementById('btn-start').addEventListener('click', () => {
     document.getElementById('start-overlay').classList.remove('show');
     document.getElementById('start-overlay').style.display = 'none';
     document.getElementById('dashboard').classList.add('show');
@@ -961,7 +963,7 @@ document.getElementById('btn-toggle-camera').addEventListener('click', () => {
 document.getElementById('vol-slider').addEventListener('input', (e) => {
     const val = parseFloat(e.target.value);
     document.getElementById('vol-label').textContent = Math.round(val * 100) + '%';
-    if (mainVolumeGain && audioCtx) {
+    if (mainVolumeGain && audioCtx && !isMuted) {
         mainVolumeGain.gain.setValueAtTime(val, audioCtx.currentTime);
     }
 });
@@ -991,12 +993,34 @@ document.getElementById('reverb-slider').addEventListener('input', (e) => {
     }
 });
 
-// Sliders
+// Sound Mute/Unmute toggle
+document.getElementById('btn-mute').addEventListener('click', () => {
+    isMuted = !isMuted;
+    const btnMute = document.getElementById('btn-mute');
+    if (isMuted) {
+        btnMute.textContent = '🔊 Unmute';
+        btnMute.classList.remove('text-red-300', 'border-red-500/30');
+        btnMute.classList.add('text-green-300', 'border-green-500/30');
+        if (mainVolumeGain && audioCtx) {
+            mainVolumeGain.gain.setValueAtTime(0.0, audioCtx.currentTime);
+        }
+    } else {
+        btnMute.textContent = '🔇 Mute';
+        btnMute.classList.remove('text-green-300', 'border-green-500/30');
+        btnMute.classList.add('text-red-300', 'border-red-500/30');
+        if (mainVolumeGain && audioCtx) {
+            const currentVolume = parseFloat(document.getElementById('vol-slider').value);
+            mainVolumeGain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
+        }
+    }
+});
+
+// Interface Sliders
 ['density','grid','waving','sync','reactivity','base-hue','hue-variance','blur','haze','card'].forEach(id => {
     document.getElementById(id+'-slider').addEventListener('input', () => handleSliderInput(true));
 });
 
-// Video controls
+// Video Controls
 ['video-x','video-y','video-z','video-scale'].forEach(id => {
     document.getElementById(id+'-slider').addEventListener('input', updateVideoControls);
 });
@@ -1083,6 +1107,18 @@ document.getElementById('btn-toggle-hud').addEventListener('click', () => {
     const dash = document.getElementById('dashboard');
     dash.classList.toggle('hide-controls');
     document.getElementById('btn-toggle-hud').textContent = dash.classList.contains('hide-controls') ? '👁 Show' : '👁 Hide';
+});
+
+// Keyboard Shortcuts
+document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.key === ' ') { e.preventDefault(); document.getElementById('btn-play').click(); }
+    if (e.key === 'r' || e.key === 'R') document.getElementById('btn-randomize').click();
+    if (e.key === '1') loadPreset('liveAid');
+    if (e.key === '2') loadPreset('military');
+    if (e.key === '3') loadPreset('festival');
+    if (e.key === 'h' || e.key === 'H') document.getElementById('btn-toggle-hud').click();
+    if (e.key === 's' || e.key === 'S') document.getElementById('btn-screenshot').click();
 });
 
 // Resize
@@ -1191,7 +1227,7 @@ function animate(time) {
     else if (motionMode === 'orbit') videoMesh.lookAt(0, videoMesh.position.y, 0);
     else videoMesh.rotation.set(0, 0, 0);
 
-    // Dynamic 3D Audio Distance Attenuation calculations
+    // Dynamic 3D Audio Distance Attenuation
     if (distanceGainNode && audioCtx) {
         const distToCamera = camera.position.distanceTo(videoMesh.position);
         const minSoundDist = 5.0;
@@ -1210,7 +1246,7 @@ function animate(time) {
     composer.render();
 }
 
-// Start
+// Start sequence
 setTimeout(() => {
     document.getElementById('loading-overlay').classList.add('hidden');
     document.getElementById('start-overlay').classList.add('show');
