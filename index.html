@@ -181,7 +181,7 @@
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Haze</span><span id="haze-label" class="text-blue-400">2.0%</span></div><input type="range" id="haze-slider" min="0" max="0.08" step="0.002" value="0.02" /></div>
             <div><div class="flex justify-between text-slate-300 text-xs"><span>Card Opacity</span><span id="card-label" class="text-blue-400">0%</span></div><input type="range" id="card-slider" min="0" max="100" step="5" value="0" /></div>
         </div>
-        <!-- Column 3: Streaming Configuration & Hardware Inputs -->
+        <!-- Column 3: Video / Live Stream -->
         <div class="space-y-2">
             <div class="flex items-center justify-between border-b border-slate-800/60 pb-1">
                 <span class="font-bold text-cyan-400 tracking-wide text-xs">🎥 LIVE STREAM</span>
@@ -217,7 +217,10 @@
                 <div><div class="flex justify-between text-slate-400 text-[10px]"><span>Delay</span><span id="echo-delay-label" class="text-blue-400">300ms</span></div><input type="range" id="echo-delay-slider" min="0.05" max="1.0" step="0.05" value="0.30" /></div>
                 <div><div class="flex justify-between text-slate-400 text-[10px]"><span>Reverb</span><span id="reverb-label" class="text-blue-400">30%</span></div><input type="range" id="reverb-slider" min="0" max="1" step="0.05" value="0.30" /></div>
             </div>
-            <div class="flex items-center gap-2"><div id="echo-toggle" class="toggle-switch active"></div><label class="text-slate-300 text-[10px] font-medium">Echo</label><span class="text-[9px] text-slate-500 font-mono ml-auto">Web Audio</span></div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5"><div id="echo-toggle" class="toggle-switch active"></div><label class="text-slate-300 text-[10px] font-medium">Echo</label></div>
+                <div class="flex items-center gap-1.5"><div id="vocal-toggle" class="toggle-switch active"></div><label class="text-slate-300 text-[10px] font-medium">Voice Isolation</label></div>
+            </div>
             <div class="mt-1 pt-1 border-t border-slate-800/60 flex items-center justify-between text-[10px]">
                 <div class="flex items-center gap-2"><span class="perf-indicator perf-good" id="perf-indicator"></span><span class="text-slate-400">Perf</span></div>
                 <div class="flex gap-3"><span class="text-slate-400">FPS <span id="hud-fps" class="text-green-400">60</span></span><span class="text-slate-400">Sprites <span id="hud-count" class="text-white">0</span></span></div>
@@ -362,7 +365,7 @@ maskTex.colorSpace = THREE.SRGBColorSpace;
 maskTex.minFilter = THREE.LinearFilter;
 maskTex.magFilter = THREE.LinearFilter;
 
-// Video card geometry & material with active keyMode shader logic
+// Video card geometry & material with dynamic shader keyMode
 const videoGeo = new THREE.PlaneGeometry(3.6, 6.4);
 const videoMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -721,13 +724,13 @@ const VIDEO_PRESETS = { center:{x:0,y:2.7,z:0}, left:{x:-3.5,y:2.7,z:1.5}, right
 
 // --- MediaPipe Selfie Segmentation Setup ---
 let selfieSegmentation = null;
-let mediapipeCamera = null;
 let streamActive = false;
 let facingMode = 'user'; // 'user' (front) or 'environment' (back)
 
 // --- Web Audio Stadium sound DSP Nodes ---
 let audioCtx = null;
 let audioSource = null;
+let voiceFilterNode = null;
 let delayNode = null;
 let feedbackGainNode = null;
 let convolverNode = null;
@@ -736,6 +739,7 @@ let reverbWetNode = null;
 let mainVolumeGain = null;
 let distanceGainNode = null;
 let echoEnabled = true;
+let vocalIsolationEnabled = true;
 let isMuted = false;
 
 // Procedural Stadium Reverb Impulse Buffer Generator
@@ -789,6 +793,47 @@ function onSegmentationResults(results) {
     maskTex.needsUpdate = true;
 }
 
+// Optimized native loop for sending frames to MediaPipe without conflicts
+let stopVideoLoop = false;
+let animationFrameId = null;
+
+async function startVideoLoop() {
+    stopVideoLoop = false;
+    async function tick() {
+        if (stopVideoLoop) return;
+        if (videoEl.readyState >= 2) { // HAVE_CURRENT_DATA
+            try {
+                await selfieSegmentation.send({image: videoEl});
+            } catch (e) {
+                console.error("Inference frame error:", e);
+            }
+        }
+        animationFrameId = requestAnimationFrame(tick);
+    }
+    tick();
+}
+
+function stopVideoLoops() {
+    stopVideoLoop = true;
+    if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+    }
+}
+
+// Configure vocal filtering settings
+function updateVocalIsolatorSettings() {
+    if (!voiceFilterNode || !audioCtx) return;
+    if (vocalIsolationEnabled) {
+        // speech-optimized bandpass settings to cleanly isolate human voice (talking & singing)
+        voiceFilterNode.type = 'bandpass';
+        voiceFilterNode.frequency.setValueAtTime(1100, audioCtx.currentTime); // target vocal fundamentals & harmonics
+        voiceFilterNode.Q.setValueAtTime(0.45, audioCtx.currentTime); // wide, natural sounding vocal bandwidth
+    } else {
+        voiceFilterNode.type = 'allpass'; // Bypass mode
+    }
+}
+
 async function activateStream() {
     try {
         // Initialize MediaPipe if not already
@@ -819,6 +864,7 @@ async function activateStream() {
         audioSource = audioCtx.createMediaStreamSource(stream);
 
         // Instantiate Web Audio processing nodes
+        voiceFilterNode = audioCtx.createBiquadFilter();
         delayNode = audioCtx.createDelay(2.0);
         feedbackGainNode = audioCtx.createGain();
         convolverNode = audioCtx.createConvolver();
@@ -836,6 +882,7 @@ async function activateStream() {
         const reverbMix = parseFloat(document.getElementById('reverb-slider').value);
         const mainVol = parseFloat(document.getElementById('vol-slider').value);
 
+        updateVocalIsolatorSettings();
         delayNode.delayTime.value = echoDelay;
         feedbackGainNode.gain.value = echoEnabled ? echoFBack : 0.0;
         reverbWetNode.gain.value = reverbMix;
@@ -843,18 +890,20 @@ async function activateStream() {
         mainVolumeGain.gain.value = isMuted ? 0.0 : mainVol;
         distanceGainNode.gain.value = 1.0;
 
-        // Establish DSP Graph
-        // Feedback loop (Echo)
-        audioSource.connect(delayNode);
+        // Establish vocal-first soundscape graph
+        audioSource.connect(voiceFilterNode);
+
+        // Feedback loop (Echo) connected to voiceFilter output only
+        voiceFilterNode.connect(delayNode);
         delayNode.connect(feedbackGainNode);
         feedbackGainNode.connect(delayNode);
 
-        // Split dry paths (Direct & delayed signals)
-        audioSource.connect(reverbDryNode);
+        // Split dry paths (Direct vocals & delayed echoes)
+        voiceFilterNode.connect(reverbDryNode);
         delayNode.connect(reverbDryNode);
 
-        // Split wet paths (To convolver reverb engine)
-        audioSource.connect(convolverNode);
+        // Split wet paths (Filtered vocals to convolver reverb engine)
+        voiceFilterNode.connect(convolverNode);
         delayNode.connect(convolverNode);
         convolverNode.connect(reverbWetNode);
 
@@ -866,21 +915,8 @@ async function activateStream() {
         mainVolumeGain.connect(distanceGainNode);
         distanceGainNode.connect(audioCtx.destination);
         
-        // Start MediaPipe camera
-        mediapipeCamera = new Camera(videoEl, {
-            onFrame: async () => {
-                try {
-                    if (selfieSegmentation) {
-                        await selfieSegmentation.send({image: videoEl});
-                    }
-                } catch (error) {
-                    console.error('MediaPipe error:', error);
-                }
-            },
-            width: 280,
-            height: 400
-        });
-        await mediapipeCamera.start();
+        // Start non-congested camera capture loops
+        startVideoLoop();
         
         streamActive = true;
         document.getElementById('live-badge').classList.add('active');
@@ -895,26 +931,28 @@ async function activateStream() {
     }
 }
 
-function deactivateStream() {
-    if (mediapipeCamera) {
-        try { mediapipeCamera.stop(); } catch(e) {}
-        mediapipeCamera = null;
-    }
+async function deactivateStream() {
+    stopVideoLoops();
+    
     if (videoEl.srcObject) {
-        videoEl.srcObject.getTracks().forEach(t => t.stop());
+        const tracks = videoEl.srcObject.getTracks();
+        tracks.forEach(track => {
+            track.stop();
+        });
         videoEl.srcObject = null;
     }
 
-    // Clean up Audio graph safely to release microphone
+    // Clean up Audio graph safely to completely release microphone hardware
     if (audioSource) {
-        audioSource.disconnect();
+        try { audioSource.disconnect(); } catch(e) {}
         audioSource = null;
     }
-    [delayNode, feedbackGainNode, convolverNode, reverbDryNode, reverbWetNode, mainVolumeGain, distanceGainNode].forEach(node => {
+    [voiceFilterNode, delayNode, feedbackGainNode, convolverNode, reverbDryNode, reverbWetNode, mainVolumeGain, distanceGainNode].forEach(node => {
         if (node) {
             try { node.disconnect(); } catch(e) {}
         }
     });
+    voiceFilterNode = null;
     delayNode = null;
     feedbackGainNode = null;
     convolverNode = null;
@@ -932,6 +970,9 @@ function deactivateStream() {
     // Clear mask canvas
     maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
     maskTex.needsUpdate = true;
+
+    // Allow browser window a brief window to complete teardown
+    await new Promise(resolve => setTimeout(resolve, 200));
 }
 
 // --- UI Events ---
@@ -951,11 +992,11 @@ document.getElementById('btn-toggle-stream').addEventListener('click', () => {
     else activateStream();
 });
 
-document.getElementById('btn-toggle-camera').addEventListener('click', () => {
+document.getElementById('btn-toggle-camera').addEventListener('click', async () => {
     facingMode = (facingMode === 'user') ? 'environment' : 'user';
     if (streamActive) {
-        deactivateStream();
-        activateStream();
+        await deactivateStream();
+        await activateStream();
     }
 });
 
@@ -1070,6 +1111,10 @@ setupToggle('echo-toggle', (a) => {
         const feedbackValue = parseFloat(document.getElementById('echo-fback-slider').value);
         feedbackGainNode.gain.setValueAtTime(a ? feedbackValue : 0.0, audioCtx.currentTime);
     }
+});
+setupToggle('vocal-toggle', (a) => {
+    vocalIsolationEnabled = a;
+    updateVocalIsolatorSettings();
 });
 
 // Presets
