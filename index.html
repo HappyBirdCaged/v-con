@@ -969,7 +969,6 @@
         }
 
         function initMediaPipe() {
-            // Exit if selfieSegmentation is already instantiated
             if (selfieSegmentation) return;
 
             selfieSegmentation = new SelfieSegmentation({
@@ -986,24 +985,14 @@
         }
 
         function onSegmentationResults(results) {
-            // Draw the video frame with segmentation mask applied
             maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
-
-            // Draw the video frame
             maskCtx.drawImage(results.image, 0, 0, maskCanvas.width, maskCanvas.height);
-
-            // Apply the segmentation mask using 'destination-in' to keep only the person
             maskCtx.globalCompositeOperation = 'destination-in';
             maskCtx.drawImage(results.segmentationMask, 0, 0, maskCanvas.width, maskCanvas.height);
-
-            // Reset composite operation
             maskCtx.globalCompositeOperation = 'source-over';
-
-            // Update the texture
             maskTex.needsUpdate = true;
         }
 
-        // Optimized native loop for sending frames to MediaPipe without conflicts
         let stopVideoLoop = false;
         let animationFrameId = null;
 
@@ -1012,7 +1001,7 @@
 
             async function tick() {
                 if (stopVideoLoop) return;
-                if (videoEl.readyState >= 2) { // HAVE_CURRENT_DATA
+                if (videoEl.readyState >= 2) {
                     try {
                         await selfieSegmentation.send({ image: videoEl });
                     } catch (e) {
@@ -1032,7 +1021,6 @@
             }
         }
 
-        // Configure vocal filtering settings
         function updateVocalIsolatorSettings() {
             if (!voiceFilterNode || !audioCtx) return;
             if (vocalIsolationEnabled) {
@@ -1041,17 +1029,18 @@
                 voiceFilterNode.Q.setValueAtTime(0.45, audioCtx.currentTime);
             } else {
                 voiceFilterNode.type = 'allpass';
+                voiceFilterNode.frequency.setValueAtTime(1000, audioCtx.currentTime);
+                voiceFilterNode.Q.setValueAtTime(0.1, audioCtx.currentTime);
             }
         }
 
+        // Fixed audio graph: proper routing for continuous audio without feedback loop killing the signal
         async function activateStream() {
             try {
-                // Initialize MediaPipe if not already
                 if (!selfieSegmentation) {
                     initMediaPipe();
                 }
 
-                // Capture stream with microphone capabilities
                 const stream = await navigator.mediaDevices.getUserMedia({
                     video: { width: 280, height: 400, facingMode: facingMode },
                     audio: {
@@ -1063,7 +1052,6 @@
                 videoEl.srcObject = stream;
                 await videoEl.play();
 
-                // Setup Live Web Audio processing
                 if (!audioCtx) {
                     audioCtx = new(window.AudioContext || window.webkitAudioContext)();
                 }
@@ -1073,7 +1061,7 @@
 
                 audioSource = audioCtx.createMediaStreamSource(stream);
 
-                // Instantiate Web Audio processing nodes
+                // Create audio nodes
                 voiceFilterNode = audioCtx.createBiquadFilter();
                 delayNode = audioCtx.createDelay(2.0);
                 feedbackGainNode = audioCtx.createGain();
@@ -1083,16 +1071,18 @@
                 mainVolumeGain = audioCtx.createGain();
                 distanceGainNode = audioCtx.createGain();
 
-                // Synthesize stadium convolver space
+                // Create reverb buffer
                 convolverNode.buffer = createReverbBuffer(audioCtx, 3.8, 2.8);
 
-                // Fetch current slider settings
+                // Get current settings
                 const echoFBack = parseFloat(document.getElementById('echo-fback-slider').value);
                 const echoDelay = parseFloat(document.getElementById('echo-delay-slider').value);
                 const reverbMix = parseFloat(document.getElementById('reverb-slider').value);
                 const mainVol = parseFloat(document.getElementById('vol-slider').value);
 
                 updateVocalIsolatorSettings();
+                
+                // Set initial values
                 delayNode.delayTime.value = echoDelay;
                 feedbackGainNode.gain.value = echoEnabled ? echoFBack : 0.0;
                 reverbWetNode.gain.value = reverbMix;
@@ -1100,32 +1090,33 @@
                 mainVolumeGain.gain.value = isMuted ? 0.0 : mainVol;
                 distanceGainNode.gain.value = 1.0;
 
-                // Establish vocal-first soundscape graph
+                // --- Fixed Audio Routing ---
+                // 1. Source -> Voice Filter
                 audioSource.connect(voiceFilterNode);
 
-                // Feedback loop (Echo) connected to voiceFilter output only
+                // 2. Voice Filter -> Split to Dry and Wet paths
+                // Dry path (direct + echo)
+                voiceFilterNode.connect(reverbDryNode);
+                // Wet path (reverb)
+                voiceFilterNode.connect(convolverNode);
+                convolverNode.connect(reverbWetNode);
+
+                // 3. Echo path (parallel processing)
                 voiceFilterNode.connect(delayNode);
+                delayNode.connect(reverbDryNode); // Echo to dry mix
+                delayNode.connect(convolverNode); // Echo to reverb
                 delayNode.connect(feedbackGainNode);
                 feedbackGainNode.connect(delayNode);
 
-                // Split dry paths (Direct vocals & delayed echoes)
-                voiceFilterNode.connect(reverbDryNode);
-                delayNode.connect(reverbDryNode);
-
-                // Split wet paths (Filtered vocals to convolver reverb engine)
-                voiceFilterNode.connect(convolverNode);
-                delayNode.connect(convolverNode);
-                convolverNode.connect(reverbWetNode);
-
-                // Mix down outputs
+                // 4. Mix dry and wet
                 reverbDryNode.connect(mainVolumeGain);
                 reverbWetNode.connect(mainVolumeGain);
 
-                // Master output through Spatial/Distance Attenuator Node
+                // 5. Master output
                 mainVolumeGain.connect(distanceGainNode);
                 distanceGainNode.connect(audioCtx.destination);
 
-                // Start non-congested camera capture loops
+                // Start video processing
                 startVideoLoop();
 
                 streamActive = true;
@@ -1154,7 +1145,6 @@
                 videoEl.srcObject = null;
             }
 
-            // Clean up Audio graph safely to completely release microphone hardware
             if (audioSource) {
                 try { audioSource.disconnect(); } catch (e) {}
                 audioSource = null;
@@ -1183,11 +1173,9 @@
             document.getElementById('btn-toggle-stream').classList.add('border-red-500/30', 'text-red-300',
                 'hover:bg-red-600/40');
 
-            // Clear mask canvas
             maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
             maskTex.needsUpdate = true;
 
-            // Allow browser window a brief window to complete teardown
             await new Promise(resolve => setTimeout(resolve, 200));
         }
 
@@ -1196,7 +1184,6 @@
             document.getElementById('start-overlay').classList.remove('show');
             document.getElementById('start-overlay').style.display = 'none';
             document.getElementById('dashboard').classList.add('show');
-            // Initialize Web Audio Context context on click gesture
             if (!audioCtx) {
                 audioCtx = new(window.AudioContext || window.webkitAudioContext)();
             }
@@ -1250,7 +1237,6 @@
             }
         });
 
-        // Sound Mute/Unmute toggle
         document.getElementById('btn-mute').addEventListener('click', () => {
             isMuted = !isMuted;
             const btnMute = document.getElementById('btn-mute');
@@ -1418,7 +1404,6 @@
         const stars = new THREE.Points(starsGeo, starsMat);
         scene.add(stars);
 
-        // Initialize MediaPipe
         initMediaPipe();
 
         // --- Animation ---
@@ -1431,7 +1416,6 @@
             if (dt > 0.1) return;
             if (isPlaying) globalTime += dt;
 
-            // FPS counter
             frameCount++;
             if (time - lastFpsUpdate >= 1000) {
                 document.getElementById('hud-fps').textContent = frameCount;
@@ -1444,7 +1428,6 @@
             const syncOff = parseFloat(document.getElementById('sync-slider').value);
             const wavingBase = parseFloat(document.getElementById('waving-slider').value);
 
-            // Update concert lights
             concertLights.forEach((light) => {
                 const t = globalTime * light.speed + light.offset;
                 const tx = Math.cos(t) * 18,
@@ -1455,7 +1438,6 @@
                 light.coneMesh.scale.set(1, 1, dist / 22);
             });
 
-            // Crowd update
             const wavingThreshold = wavingBase / 100;
             for (let i = 0; i < density; i++) {
                 const mesh = spriteMeshes[i];
@@ -1494,7 +1476,6 @@
                 if (mesh.material.map) mesh.material.map.offset.set(col / 27, (7 - archetypeIdx) / 8);
             }
 
-            // Video motion
             const motionMode = document.getElementById('video-motion-select').value;
             let pos = videoBasePos.clone();
             if (isPlaying && motionMode === 'orbit') {
@@ -1514,7 +1495,6 @@
             else if (motionMode === 'orbit') videoMesh.lookAt(0, videoMesh.position.y, 0);
             else videoMesh.rotation.set(0, 0, 0);
 
-            // Dynamic 3D Audio Distance Attenuation
             if (distanceGainNode && audioCtx) {
                 const distToCamera = camera.position.distanceTo(videoMesh.position);
                 const minSoundDist = 5.0;
@@ -1533,7 +1513,6 @@
             composer.render();
         }
 
-        // Start sequence
         setTimeout(() => {
             document.getElementById('loading-overlay').classList.add('hidden');
             document.getElementById('start-overlay').classList.add('show');
